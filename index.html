@@ -1,104 +1,129 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echostorm Studio | Beatbox</title><meta name="description" content="Echostorm Studio : enregistrez et mixez votre beatbox gratuitement, directement sur votre téléphone.">
-<style>body{margin:0;background:#07040d;color:#f3eefc;font:16px/1.6 system-ui,sans-serif}main{max-width:600px;margin:auto;padding:18px}h1{color:#a855f7;margin:4px 0}a{color:#c9a6ff}
-button,select,input[type=file]{font:inherit;color:inherit;background:#140c22;border:1px solid #2c1a4a;border-radius:12px;padding:10px 14px;margin:4px 0}button.go{background:#7c3aed;border:0;font-weight:700;width:100%}button:disabled{opacity:.5}
-label{display:block;margin:10px 0 0}input[type=range],audio{width:100%}output{float:inline-end;color:#c9a6ff}</style>
-<main><h1>Echostorm Studio 🎤</h1><p>Enregistrez, mixez et partagez votre beatbox.</p><p>يعمل على هاتفك، وصوتك لا يُرسل إلى أي خادم.</p>
-<button class="go" id="rec">● Enregistrer · سجّل</button><label>أو اختر ملفًا<br><input id="file" type="file" accept="audio/*"></label><p id="msg" role="status"></p>
-<div id="edit" hidden><audio id="orig" controls></audio>
-<button class="go" id="layer">➕ Ajouter une couche · أضف طبقة</button><button id="undo">↩ Annuler · تراجع</button><label>Synchro · المزامنة ms<output id="o_sync">150</output><input type="range" id="sync" min="0" max="500" value="150"></label><p>ضع السماعات قبل إضافة طبقة: سيعمل مقطعك وأنت تسجل فوقه.</p>
-<button class="go" id="auto">⚡ تحسين تلقائي</button>
-<div id="presets"><button data-p="studio">Studio</button> <button data-p="club">Club</button> <button data-p="hall">Cathédrale</button> <button data-p="radio">Radio</button> <button data-p="robot">Robot</button> <button data-p="water">Sous l’eau</button> <button data-p="eightD">8D</button> <button data-p="raw">Reset</button></div>
-<div id="sliders"></div><label>Gamme Auto-Tune · السلم <select id="scale"><option value="0">Chromatique</option><option value="1">Majeur (Do)</option><option value="2">Mineur (La)</option></select></label>
-<button class="go" id="render">▶ طبّق واستمع</button><audio id="out" controls hidden></audio><p><a id="dl" hidden download="echostorm-beatbox.wav">⬇ Enregistrer WAV · احفظ</a></p></div></main>
-<script id="dsp">
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echostorm Studio | Beatbox</title>
+<style>
+:root{--c:#130d22;--l:#2a1f47;--a:#8b5cf6;--b:#22d3ee}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(at 50% 0,#2a1155,#07040f 60%) fixed;color:#f4f1ff;font:15px/1.5 system-ui,sans-serif}main{max-width:560px;margin:auto;padding:14px 14px 120px}
+header{display:flex;align-items:center;gap:10px}header b{font-size:1.15rem;letter-spacing:2px;flex:1}
+button,input,select{font:inherit;color:inherit}button,.file,#auth input{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:11px 14px;cursor:pointer}
+.go,button.on{background:linear-gradient(135deg,var(--a),#4f46e5);border:0;font-weight:700}
+#auth{max-width:340px;margin:8vh auto;text-align:center}#auth input,#auth button{width:100%;margin:6px 0}
+.row{display:flex;gap:8px;margin:10px 0}.row>*{flex:1;text-align:center}.scroll{display:flex;gap:8px;overflow-x:auto;padding:4px 0}.scroll button{flex:none}
+.card{background:var(--c);border:1px solid var(--l);border-radius:18px;padding:12px 14px;margin:8px 0}output{float:right;color:var(--b)}input[type=range]{width:100%;accent-color:var(--a)}
+canvas{width:100%;height:70px}footer{position:fixed;bottom:0;left:0;right:0;background:#0b0716ee;border-top:1px solid var(--l);padding:10px}footer .row{max-width:540px;margin:auto}#rec{background:#e11d48;border:0;font-weight:700}
+#ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.k{text-align:center;background:linear-gradient(#1b1332,#0d0818);border:1px solid var(--l);border-radius:18px;padding:12px 4px;touch-action:none;user-select:none;cursor:grab}.k span{display:block;font-size:.8rem;margin-top:8px;line-height:1.3}
+.d{width:76px;height:76px;margin:auto;border-radius:50%;position:relative;display:grid;place-items:center;background:conic-gradient(from 225deg,var(--a) calc(var(--p)*270deg),#2c2348 0 270deg,#0000 0)}
+.d::before{content:'';position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a4166,#15101f 70%);box-shadow:0 5px 12px #000a}
+.d i{position:absolute;inset:8px;transform:rotate(calc(var(--p)*270deg - 135deg))}.d i::after{content:'';position:absolute;top:1px;left:calc(50% - 1.5px);width:3px;height:11px;border-radius:3px;background:#fff}
+.d output{position:relative;float:none;font-size:.85rem;font-weight:700}.lit{border-color:var(--a);box-shadow:0 0 14px #8b5cf655}.lit .d i::after{background:var(--b);box-shadow:0 0 6px var(--b)}
+</style>
+<main>
+<header><svg width="44" height="44" viewBox="0 0 48 48"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#c084fc"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#g)"/><path d="M8 21v6M14 15v18M34 15v18M40 21v6" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M27 8 17 26h7l-3 14 11-19h-7z" fill="#0b0716"/></svg><b>ECHOSTORM</b><button id="out" hidden>Sortir</button></header>
+<form id="auth" hidden><h2>تسجيل الدخول</h2><input id="mail" type="email" placeholder="البريد الإلكتروني" required><input id="pw" type="password" placeholder="كلمة السر (8 على الأقل)" minlength="8" required><button class="go" value="token?grant_type=password">دخول</button><button value="signup">إنشاء حساب</button></form>
+<section id="app" hidden>
+<canvas id="cv" width="560" height="70"></canvas><p id="msg" role="status">سجّل أو اختر ملفًا للبدء.</p>
+<div class="row"><label class="file">📂 ملف<input id="file" type="file" accept="audio/*" hidden></label><button id="live">🎧 مباشر</button><button id="layer">➕ طبقة</button></div>
+<div class="row"><button id="studio">🎙️ مايك استوديو</button><button id="auto" class="go">⚡ تحسين تلقائي</button></div>
+<div class="scroll" id="presets"></div><div class="scroll" id="tabs"></div><div id="ctl"></div>
+<div class="row"><button id="rev2">⇄ عكس</button><button id="undo">↩ تراجع</button></div>
+</section></main>
+<footer id="bar" hidden><div class="row"><button id="rec">● سجّل</button><button id="play" class="go">▶ تشغيل</button><button id="save">⬇ حفظ</button></div></footer>
+<script>
+const SUPA_URL='',SUPA_KEY='';
 function detect(x,i,sr){const d=4,N=512,r=sr/d,b=new Float32Array(N*2);for(let n=0;n<N*2;n++){const j=i+n*d;b[n]=((x[j]||0)+(x[j+1]||0)+(x[j+2]||0)+(x[j+3]||0))/4}
  const lo=Math.floor(r/800),hi=Math.ceil(r/70),c=[];let best=0;
  for(let L=lo;L<=hi;L++){let s=0,a=0,e=0;for(let n=0;n<N;n++){s+=b[n]*b[n+L];a+=b[n]*b[n];e+=b[n+L]*b[n+L]}c[L]=s/Math.sqrt(a*e+1e-9);if(c[L]>best)best=c[L]}
  if(best<.8)return 0;for(let L=lo+1;L<hi;L++)if(c[L]>.9*best&&c[L]>=c[L-1]&&c[L]>=c[L+1]){const k=c[L-1]-2*c[L]+c[L+1];return r/(L+(k?.5*(c[L-1]-c[L+1])/k:0))}return 0}
-function shift(x,sr,strength,semi,scale){if(!strength&&!semi)return x;const y=new Float32Array(x.length),base=Math.pow(2,semi/12),
- ok=[[0,1,2,3,4,5,6,7,8,9,10,11],[0,2,4,5,7,9,11],[0,2,4,5,7,9,11]][scale],at=p=>{const a=Math.floor(p),q=p-a;return (x[a]||0)*(1-q)+(x[a+1]||0)*q};
- let pos=0,old=0,fade=0,len=1,ratio=base,P=sr*.01;
- for(let i=0;i<x.length;i++){if(i%512===0){const f=strength?detect(x,i,sr):0;ratio=base;P=f?sr/f:sr*.01;
-   if(f){const m=69+12*Math.log2(f/440);let t=Math.round(m),bd=99;for(let k=Math.floor(m)-2;k<=m+3;k++)if(ok.includes((k%12+12)%12)&&Math.abs(k-m)<bd){bd=Math.abs(k-m);t=k}ratio*=Math.pow(2,(t-m)*strength/12)}}
-  if(!fade){const d=pos-i;if(Math.abs(d)>P/2){old=pos;pos-=Math.sign(d)*P;len=fade=Math.ceil(Math.min(P,512))}}
-  let v=at(pos);if(fade){const a=1-fade/len;v=at(old)*(1-a)+v*a;old+=ratio;fade--}y[i]=v;pos+=ratio}
- return y}
-function gate(x,sr,db){if(db<=-80)return x;const t=Math.pow(10,db/20),y=new Float32Array(x.length),rel=Math.exp(-1/(sr*.08));let env=0,g=0;
- for(let i=0;i<x.length;i++){env=Math.max(Math.abs(x[i]),env*rel);g+=((env>t?1:.05)-g)*.01;y[i]=x[i]*g}return y}
-function pre(x,sr,o){let y=x.slice(Math.floor(x.length*o.start/100),Math.ceil(x.length*Math.max(o.end,o.start+1)/100));
- if(o.oct){const l=shift(y,sr,0,-12,0),g=o.oct/100;y=y.map((v,i)=>v+l[i]*g)}
- if(o.voc)y=vocode(y,sr,o.voc/100);
- if(o.ring){const a=o.ring/100;y=y.map((v,i)=>v*(1-a)+v*Math.sin(2*Math.PI*60*i/sr)*a)}
- if(o.crush){const q=Math.pow(2,15-Math.round(o.crush/100*12)),h=1+Math.round(o.crush/100*11);let held=0;y=y.map((v,i)=>{if(i%h===0)held=Math.round(v*q)/q;return held})}
- if(o.rev2)y=y.reverse();
- const fi=Math.floor(o.fin*sr),fo=Math.floor(o.fout*sr);for(let i=0;i<fi&&i<y.length;i++)y[i]*=i/fi;for(let i=0;i<fo&&i<y.length;i++)y[y.length-1-i]*=i/fo;return y}
-function mix(base,take,off){const n=Math.max(base.length,take.length-off),y=new Float32Array(n);let peak=1;
- for(let i=0;i<n;i++){y[i]=base[i%base.length]+(take[i+off]||0);peak=Math.max(peak,Math.abs(y[i]))}for(let i=0;i<n;i++)y[i]/=peak;return y}
-function vocode(x,sr,amt){const out=new Float32Array(x.length),car=new Float32Array(x.length);for(let i=0;i<x.length;i++)car[i]=2*((i*110/sr)%1)-1;
- for(let k=0;k<16;k++){const w=2*Math.PI*150*Math.pow(47,k/15)/sr,al=Math.sin(w)/10,a0=1+al,b=al/a0,a1=-2*Math.cos(w)/a0,a2=(1-al)/a0,rel=Math.exp(-1/(sr*.01));
-  let m1=0,m2=0,c1=0,c2=0,env=0;for(let i=0;i<x.length;i++){const m=b*(x[i]-(x[i-2]||0))-a1*m1-a2*m2,c=b*(car[i]-(car[i-2]||0))-a1*c1-a2*c2;m2=m1;m1=m;c2=c1;c1=c;env=Math.abs(m)+(env-Math.abs(m))*rel;out[i]+=c*env}}
- let p=1e-6,q=1e-6;for(let i=0;i<x.length;i++){p=Math.max(p,Math.abs(x[i]));q=Math.max(q,Math.abs(out[i]))}return x.map((v,i)=>v*(1-amt)+out[i]*p/q*amt)}
-function wav(ch,sr){const n=ch[0].length,c=ch.length,v=new DataView(new ArrayBuffer(44+n*c*2)),s=(o,t)=>[...t].forEach((q,i)=>v.setUint8(o+i,q.charCodeAt(0)));
- s(0,'RIFF');v.setUint32(4,36+n*c*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,c,true);v.setUint32(24,sr,true);v.setUint32(28,sr*c*2,true);v.setUint16(32,c*2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*c*2,true);
- for(let i=0,o=44;i<n;i++)for(let k=0;k<c;k++,o+=2)v.setInt16(o,Math.max(-1,Math.min(1,ch[k][i]))*32767,true);return v.buffer}
+class FX extends (globalThis.AudioWorkletProcessor||Object){constructor(o){super();this.p=o.processorOptions||{};this.port.onmessage=e=>this.p=e.data;this.r=new Float32Array(16384);this.h=new Float32Array(4096);this.w=this.n=this.env=this.g=this.held=0;this.f=[0,0,0,0];this.t=1}
+ at(d){const p=this.w-d+32768,a=Math.floor(p),q=p-a;return this.r[a&16383]*(1-q)+this.r[(a+1)&16383]*q}
+ sh(k,ratio){const f=this.f[k]=((this.f[k]+(1-ratio)/2048)%1+1)%1,g=(f+.5)%1;return this.at(f*2048+2)*Math.sin(Math.PI*f)**2+this.at(g*2048+2)*Math.sin(Math.PI*g)**2}
+ process(I,O){const x=I[0][0],p=this.p,out=O[0];for(let i=0;i<out[0].length;i++){let v=x?x[i]:0;
+  if(p.gate>-80){this.env=Math.max(Math.abs(v),this.env*.9995);this.g+=((this.env>10**(p.gate/20)?1:.03)-this.g)*.005;v*=this.g}
+  this.r[this.w&16383]=v;this.h.copyWithin(0,1);this.h[4095]=v;
+  if(p.tune&&++this.n%1024==0){const f=detect(this.h,0,sampleRate);this.t=1;if(f){const m=69+12*Math.log2(f/440);const ok=p.scale?[0,2,4,5,7,9,11]:null;let t=Math.round(m),bd=99;for(let k=Math.floor(m)-2;k<=m+3;k++)if((!ok||ok.includes((k%12+12)%12))&&Math.abs(k-m)<bd){bd=Math.abs(k-m);t=k}this.t=2**((t-m)*p.tune/100/12)}}
+  const ratio=2**((p.semi||0)/12)*(p.tune?this.t:1);let y=Math.abs(ratio-1)>.002?this.sh(0,ratio):v;
+  if(p.oct)y+=this.sh(1,.5)*p.oct/100;if(p.octup)y+=this.sh(2,2)*p.octup/100;if(p.harm)y+=this.sh(3,1.4983)*p.harm/100;
+  if(p.ring)y*=1-p.ring/100+p.ring/100*Math.sin(2*Math.PI*60*this.w/sampleRate);
+  if(p.crush){const q=2**(15-Math.round(p.crush*.12));if(this.w%(1+Math.round(p.crush*.11))==0)this.held=Math.round(y*q)/q;y=this.held}
+  this.w++;for(const c of out)c[i]=y}return true}}
+function mix(a,b,off){const n=Math.max(a.length,b.length-off),y=new Float32Array(n);let k=1;for(let i=0;i<n;i++){y[i]=a[i%a.length]+(b[i+off]||0);k=Math.max(k,Math.abs(y[i]))}return y.map(v=>v/k)}
 </script>
 <script>
-const $=s=>document.querySelector(s);
-const S=[['tune','Auto-Tune · أوتوتيون %',0,100,0],['semi','Tonalité · طبقة الصوت',-12,12,0],['speed','Vitesse · السرعة %',50,150,100],['gate','Antibruit · إزالة الضجيج dB',-80,-20,-80],['bass','Basses · الباس dB',-12,12,0],['mid','Médiums · الوسط dB',-12,12,0],['treb','Aigus · الحدة dB',-12,12,0],['comp','Compresseur · الضغط %',0,100,0],['dist','Distorsion · تشويه %',0,100,0],['echo','Écho · صدى %',0,100,0],['time','Délai écho · زمن الصدى ms',80,800,280],['rev','Réverbération · ارتداد %',0,100,0],['oct','Octave grave · أوكتاف منخفض %',0,100,0],['ring','Robot · صوت آلي %',0,100,0],['voc','Vocoder · فوكودر %',0,100,0],['crush','Bitcrusher · صوت رقمي %',0,100,0],['lp','Filtre passe-bas · إخفاء الحدة Hz',300,20000,20000],['hp','Filtre passe-haut · إخفاء الباس Hz',20,2000,30],
-['chorus','Chorus · كورس %',0,100,0],['flanger','Flanger · فلانجر %',0,100,0],['phaser','Phaser · فيزر %',0,100,0],['trem','Trémolo · رعشة %',0,100,0],['pan','Auto-pan 8D · دوران الصوت %',0,100,0],
-['rev2','Inverser · عكس (0/1)',0,1,0],['fin','Fondu entrée · دخول تدريجي s',0,5,0],['fout','Fondu sortie · خروج تدريجي s',0,5,0],['start','Début · بداية القص %',0,99,0],['end','Fin · نهاية القص %',1,100,100],['vol','Volume · الصوت %',20,100,100]];
-$('#sliders').innerHTML=S.map(([i,n,a,b,v])=>`<label>${n}<output id="o_${i}">${v}</output><input type="range" id="${i}" min="${a}" max="${b}" value="${v}"></label>`).join('');
-const val=i=>+$('#'+i).value,set=o=>S.forEach(([i,,,,v])=>{$('#'+i).value=o[i]??v;$('#o_'+i).value=$('#'+i).value});
-$('#sliders').oninput=e=>$('#o_'+e.target.id).value=e.target.value;
-const P={studio:{gate:-50,bass:3,treb:2,comp:45,rev:10},club:{bass:8,treb:3,comp:65,echo:15,rev:20},hall:{rev:70,echo:25,time:420},radio:{bass:-10,mid:8,treb:-6,comp:80,dist:25},robot:{ring:70,crush:25,comp:50},water:{lp:700,chorus:60,rev:35},eightD:{pan:90,rev:30},raw:{}};
-const past=[];let take,loop;
-function show(){$('#orig').src=url('orig',new Blob([wav([mono],sr)],{type:'audio/wav'}));$('#out').hidden=$('#dl').hidden=true}
-$('#sync').oninput=e=>$('#o_sync').value=e.target.value;
-$('#undo').onclick=()=>{if(past.length&&take?.state!=='recording'){mono=past.pop();show();say('تم التراجع')}};
-$('#layer').onclick=async()=>{if(take?.state==='recording'){take.stop();return}
- try{await ctx.resume();const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),parts=[];
-  take=new MediaRecorder(st);take.ondataavailable=e=>parts.push(e.data);const stop=setTimeout(()=>take.state==='recording'&&take.stop(),295000);
-  take.onstop=async()=>{clearTimeout(stop);loop.stop();st.getTracks().forEach(t=>t.stop());$('#layer').textContent='➕ Ajouter une couche · أضف طبقة';
-   try{const b=await ctx.decodeAudioData(await new Blob(parts,{type:take.mimeType}).arrayBuffer());past.push(mono);mono=mix(mono,b.getChannelData(0),Math.round($('#sync').value/1000*sr));show();say('✅ أضيفت الطبقة')}catch{say('تعذر تسجيل الطبقة')}};
-  const buf=ctx.createBuffer(1,mono.length,sr);buf.copyToChannel(mono,0);loop=ctx.createBufferSource();loop.buffer=buf;loop.loop=true;loop.connect(ctx.destination);
-  take.start();loop.start();$('#layer').textContent='■ Arrêter · أوقف';say('سجّل فوق المقطع…')}catch{say('اسمح للمتصفح باستعمال الميكروفون')}};
-$('#presets').onclick=e=>{if(e.target.dataset.p)set(P[e.target.dataset.p])};
-let ctx,mono,sr,rec,urls={};
-const say=t=>$('#msg').textContent=t,url=(k,b)=>{URL.revokeObjectURL(urls[k]);return urls[k]=URL.createObjectURL(b)};
-async function load(blob){say('جارٍ التحميل…');try{ctx??=new AudioContext();const b=await ctx.decodeAudioData(await blob.arrayBuffer());
- if(b.duration>300){say('المقطع أطول من 5 دقائق');return}sr=b.sampleRate;past.length=0;mono=new Float32Array(b.length);for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)mono[i]+=d[i]/b.numberOfChannels}
- $('#orig').src=url('orig',blob);$('#edit').hidden=false;$('#out').hidden=$('#dl').hidden=true;say('')}catch{say('تعذر قراءة هذا الملف')}}
-$('#file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
-$('#rec').onclick=async()=>{if(rec?.state==='recording'){rec.stop();return}
- try{ctx??=new AudioContext();const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),parts=[];
-  rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);const stop=setTimeout(()=>rec.state==='recording'&&rec.stop(),295000);
-  rec.onstop=()=>{clearTimeout(stop);st.getTracks().forEach(t=>t.stop());$('#rec').textContent='● Enregistrer · سجّل';load(new Blob(parts,{type:rec.mimeType}))};
-  rec.start();$('#rec').textContent='■ Arrêter · أوقف';say('جارٍ التسجيل…')}catch{say('اسمح للمتصفح باستعمال الميكروفون')}};
-async function render(){$('#render').disabled=$('#auto').disabled=true;say('جارٍ المعالجة، انتظر…');await new Promise(r=>setTimeout(r,50));
- try{const o2=Object.fromEntries(S.map(([i])=>[i,val(i)])),data=pre(shift(gate(mono,sr,o2.gate),sr,o2.tune/100,o2.semi,val('scale')),sr,o2),speed=val('speed')/100;
- const o=new OfflineAudioContext(2,Math.ceil(data.length/speed+sr*3),sr),buf=o.createBuffer(1,data.length,sr);buf.copyToChannel(data,0);
- const src=o.createBufferSource();src.buffer=buf;src.playbackRate.value=speed;let node=src;
- const chain=n=>{node.connect(n);node=n},filt=(type,f,g=0)=>{const n=o.createBiquadFilter();n.type=type;n.frequency.value=f;n.gain.value=g;chain(n)};
- filt('highpass',val('hp'));filt('lowpass',val('lp'));filt('lowshelf',120,val('bass'));filt('peaking',1200,val('mid'));filt('highshelf',5000,val('treb'));
- if(val('dist')){const n=o.createWaveShaper(),k=val('dist')/5;n.curve=Float32Array.from({length:1024},(_,i)=>Math.tanh(k*(i/511.5-1))/Math.tanh(k));chain(n)}
- const cp=val('comp')/100;if(cp){const n=o.createDynamicsCompressor();n.threshold.value=-10-30*cp;n.ratio.value=1+9*cp;n.attack.value=.005;n.release.value=.12;chain(n)}
- const lfo=(f,depth,param)=>{const l=o.createOscillator(),g=o.createGain();l.frequency.value=f;g.gain.value=depth;l.connect(g);g.connect(param);l.start()};
- const mod=(base,depth,rate,mix,fbk)=>{const d=o.createDelay(.1),g=o.createGain(),sum=o.createGain();d.delayTime.value=base;lfo(rate,depth,d.delayTime);g.gain.value=mix;node.connect(sum);node.connect(d);d.connect(g);g.connect(sum);if(fbk){const f=o.createGain();f.gain.value=fbk;d.connect(f);f.connect(d)}node=sum};
- if(val('chorus'))mod(.025,.005,1.5,val('chorus')/100);
- if(val('flanger'))mod(.004,.002,.3,val('flanger')/100,.5);
- if(val('phaser')){const sum=o.createGain(),g=o.createGain();let n=node;for(let i=0;i<4;i++){const a=o.createBiquadFilter();a.type='allpass';a.frequency.value=900;lfo(.5,600,a.frequency);n.connect(a);n=a}g.gain.value=val('phaser')/100;n.connect(g);node.connect(sum);g.connect(sum);node=sum}
- if(val('trem')){const g=o.createGain(),a=val('trem')/200;g.gain.value=1-a;lfo(6,a,g.gain);chain(g)}
- if(val('pan')){const n=o.createStereoPanner();lfo(.25,val('pan')/100,n.pan);chain(n)}
- node.connect(o.destination);
- if(val('echo')){const d=o.createDelay(1),fb=o.createGain(),g=o.createGain();d.delayTime.value=val('time')/1000;fb.gain.value=.35;g.gain.value=val('echo')/100;node.connect(d);d.connect(fb);fb.connect(d);d.connect(g);g.connect(o.destination)}
- if(val('rev')){const c=o.createConvolver(),g=o.createGain(),n=Math.floor(sr*2.2),ir=o.createBuffer(2,n,sr);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}c.buffer=ir;g.gain.value=val('rev')/100;node.connect(c);c.connect(g);g.connect(o.destination)}
- src.start();const r=await o.startRendering(),ch=[r.getChannelData(0),r.getChannelData(1)];let peak=1e-6;for(const d of ch)for(const s of d)if(Math.abs(s)>peak)peak=Math.abs(s);
- const g=.89/peak*val('vol')/100;for(const d of ch)for(let i=0;i<d.length;i++)d[i]*=g;
- const u=url('out',new Blob([wav(ch,sr)],{type:'audio/wav'}));$('#out').src=$('#dl').href=u;$('#out').hidden=$('#dl').hidden=false;say('✅ جاهز')}catch(e){console.error(e);say('تعذرت المعالجة، جرّب مقطعًا أقصر')}
- $('#render').disabled=$('#auto').disabled=false}
-$('#render').onclick=render;
-$('#auto').onclick=()=>{let low=0,high=0,all=0,l=0,prev=0,peak=0;const a=1-Math.exp(-2*Math.PI*150/sr),rms=[];let acc=0;
- mono.forEach((s,i)=>{l+=a*(s-l);low+=l*l;high+=(s-prev)**2;prev=s;all+=s*s;acc+=s*s;peak=Math.max(peak,Math.abs(s));if(i%2048===2047){rms.push(Math.sqrt(acc/2048));acc=0}});
- rms.sort((x,y)=>x-y);const floor=20*Math.log10((rms[Math.floor(rms.length*.1)]||0)+1e-6),crest=peak/Math.sqrt(all/mono.length+1e-12);
- set({gate:Math.round(Math.max(-70,Math.min(-38,floor+6))),bass:low/all<.25?6:low/all<.45?3:0,treb:high/all<.15?5:2,mid:-2,comp:crest>8?60:40,rev:8});render()};
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
+const G={'الصوت':[['tune','Auto-Tune أوتوتيون',0,100,0],['semi','طبقة الصوت',-12,12,0],['oct','أوكتاف منخفض',0,100,0],['octup','أوكتاف مرتفع',0,100,0],['harm','هارموني',0,100,0],['voc','Vocoder فوكودر',0,100,0],['scale','سلم الأوتوتيون: 0 كل النغمات، 1 ماجور، 2 مينور',0,2,0],['speed','السرعة',50,150,100],['ring','روبوت',0,100,0],['crush','Bitcrusher',0,100,0]],
+'التنقية':[['gate','إزالة الضجيج',-80,-20,-80],['hp','إزالة الهواء Hz',20,400,30],['lp','قطع الحدة Hz',500,20000,20000]],
+'المعادل':[['bass','الباس',-12,12,0],['mid','الوسط',-12,12,0],['treb','الحدة',-12,12,0],['air','اللمعان',-12,12,0],['comp','الضغط',0,100,0],['dist','التشويه',0,100,0]],
+'الفضاء':[['echo','الصدى',0,100,0],['time','زمن الصدى ms',60,800,280],['rev','الارتداد',0,100,0],['pan','دوران 8D',0,100,0],['ping','صدى يمين ويسار',0,100,0]],
+'التموّج':[['chorus','Chorus',0,100,0],['flanger','Flanger',0,100,0],['phaser','Phaser',0,100,0],['trem','Tremolo',0,100,0],['vib','Vibrato',0,100,0],['wah','Wah-Wah',0,100,0],['dbl','مضاعفة الصوت',0,100,0]],'القص':[['start','بداية المقطع %',0,99,0],['end','نهاية المقطع %',1,100,100],['fin','دخول تدريجي s',0,5,0],['fout','خروج تدريجي s',0,5,0],['sync','مزامنة الطبقة ms',0,500,150]],'الإخراج':[['vol','مستوى الصوت',0,150,100]]};
+const P={},D={};Object.values(G).flat().forEach(a=>P[a[0]]=D[a[0]]=a[4]);
+const mic={gate:-48,hp:90,mid:-2,treb:3,air:4,comp:45};
+const PRE={'عادي':{},'Studio':{...mic,rev:8},'Club':{bass:8,comp:65,echo:12,rev:18},'Cathédrale':{rev:70,echo:25,time:420},'Stade':{rev:55,echo:40,time:550},'Radio':{hp:300,lp:4000,mid:8,comp:80,dist:20},'Téléphone':{hp:400,lp:3000,dist:15},'Robot':{ring:70,crush:25},'Alien':{semi:7,flanger:80},'Monstre':{semi:-7,oct:60,dist:20},'Sous l’eau':{lp:700,chorus:60,rev:35},'8D':{pan:90,rev:30}};
+let ctx,g,buf,src,mc,rec,past=[],tab='الصوت';
+function build(c){const N=(t,o={})=>Object.assign(c['create'+t](),o),gain=v=>{const n=c.createGain();n.gain.value=v;return n},F=(type,f)=>{const n=N('BiquadFilter',{type});n.frequency.value=f;return n},to=(a,b)=>(a.connect(b),b);
+ const fx=new AudioWorkletNode(c,'fx',{outputChannelCount:[2],processorOptions:{...P}}),hp=F('highpass',30),lp=F('lowpass',20000),lo=F('lowshelf',120),md=F('peaking',1200),hi=F('highshelf',4000),air=F('highshelf',10000),ws=N('WaveShaper'),cp=N('DynamicsCompressor');
+ const dry=gain(1),vs=gain(1),vw=gain(0),car=c.createOscillator();car.type='sawtooth';car.frequency.value=110;car.start();fx.connect(dry);dry.connect(vs);vw.connect(vs);
+ const abs=Float32Array.from({length:1025},(_,i)=>Math.abs(i/512-1));
+ for(let k=0;k<14;k++){const f=150*47**(k/13),mb=F('bandpass',f),cb=F('bandpass',f),sh=N('WaveShaper',{curve:abs}),env=F('lowpass',40),v=gain(0);mb.Q.value=cb.Q.value=6;fx.connect(mb);mb.connect(sh);sh.connect(env);env.connect(v.gain);car.connect(cb);cb.connect(v);v.connect(vw)}
+ let n=[hp,lp,lo,md,hi,air,ws,cp].reduce(to,vs);
+ const lfo=(f,depth,param)=>{const o=N('Oscillator'),a=gain(depth);o.frequency.value=f;o.connect(a);a.connect(param);o.start();return a};
+ const add=(node,t)=>{const s=gain(1),w=gain(0);n.connect(s);n.connect(t);node.connect(w);w.connect(s);n=s;return w};
+ const dl=(t,dep,rate)=>{const d=c.createDelay(.1);d.delayTime.value=t;lfo(rate,dep,d.delayTime);return d};
+ const ch=dl(.025,.005,1.5),chW=add(ch,ch),fl=dl(.004,.002,.3),flW=add(fl,fl),fb=gain(.5);fl.connect(fb);fb.connect(fl);
+ const ap=[0,1,2,3].map(()=>{const a=F('allpass',900);lfo(.5,600,a.frequency);return a});ap.reduce(to);const phW=add(ap[3],ap[0]);
+ const xf=node=>{const d0=gain(1),w=gain(0),s=gain(1);n.connect(d0);n.connect(node);d0.connect(s);node.connect(w);w.connect(s);n=s;return a=>{d0.gain.setTargetAtTime(1-a,c.currentTime,.02);w.gain.setTargetAtTime(a,c.currentTime,.02)}};
+ const wf=F('bandpass',900);wf.Q.value=4;lfo(2,700,wf.frequency);const wah=xf(wf),vib=xf(dl(.006,.003,5)),db=c.createDelay(.1);db.delayTime.value=.035;const dbW=add(db,db);
+ const tr=gain(1),trL=lfo(6,0,tr.gain),pan=N('StereoPanner'),panL=lfo(.25,0,pan.pan),mas=gain(1),lim=N('DynamicsCompressor');n=to(to(n,tr),pan);
+ const d=c.createDelay(1),df=gain(.35),ew=gain(0),cv=N('Convolver'),rw=gain(0),ir=c.createBuffer(2,c.sampleRate*2,c.sampleRate);
+ for(let k=0;k<2;k++){const a=ir.getChannelData(k);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)**3}cv.buffer=ir;
+ n.connect(mas);n.connect(d);d.connect(df);df.connect(d);d.connect(ew);ew.connect(mas);n.connect(cv);cv.connect(rw);rw.connect(mas);lim.threshold.value=-3;lim.ratio.value=20;mas.connect(lim);lim.connect(c.destination);
+ const pl=c.createDelay(1),pr=c.createDelay(1),pf=gain(.4),pf2=gain(.4),pin=gain(0),a=N('StereoPanner'),b=N('StereoPanner');a.pan.value=-1;b.pan.value=1;n.connect(pin);pin.connect(pl);pl.connect(a);pl.connect(pf);pf.connect(pr);pr.connect(b);pr.connect(pf2);pf2.connect(pl);a.connect(mas);b.connect(mas);
+ let dist=-1;const set=()=>{fx.port.postMessage({...P});const s=(a,v)=>a.setTargetAtTime(v,c.currentTime,.02);
+  s(hp.frequency,P.hp);s(lp.frequency,P.lp);s(lo.gain,P.bass);s(md.gain,P.mid);s(hi.gain,P.treb);s(air.gain,P.air);
+  if(dist!==P.dist){dist=P.dist;const k=dist/5;ws.curve=k?Float32Array.from({length:1024},(_,i)=>Math.tanh(k*(i/511.5-1))/Math.tanh(k)):null}
+  s(cp.threshold,-35*P.comp/100);s(cp.ratio,1+P.comp/12);s(chW.gain,P.chorus/100);s(flW.gain,P.flanger/100);s(phW.gain,P.phaser/100);s(tr.gain,1-P.trem/200);s(trL.gain,P.trem/200);s(panL.gain,P.pan/100);
+  s(d.delayTime,P.time/1000);s(dry.gain,1-P.voc/100);s(vw.gain,P.voc*.12);wah(P.wah/100);vib(P.vib/100);s(dbW.gain,P.dbl/100);s(pin.gain,P.ping/100);s(pl.delayTime,P.time/1000);s(pr.delayTime,P.time/1000);s(ew.gain,P.echo/100);s(rw.gain,P.rev/100);s(mas.gain,P.vol/100)};set();return{in:fx,set}}
+const mod=()=>URL.createObjectURL(new Blob([detect+'\n'+FX+'\nregisterProcessor("fx",FX)'],{type:'text/javascript'}));
+async function init(){if(!ctx){ctx=new AudioContext();await ctx.audioWorklet.addModule(mod());g=build(ctx)}await ctx.resume()}
+function update(){g?.set();if(src)src.playbackRate.value=P.speed/100}
+function stop(){src?.stop();src=null;$('#play').textContent='▶ تشغيل'}
+function shaped(){const x=buf.getChannelData(0),sr=buf.sampleRate,y=x.slice(Math.floor(x.length*P.start/100),Math.ceil(x.length*Math.max(P.end,P.start+1)/100)),a=P.fin*sr,z=P.fout*sr,L=y.length;
+ for(let i=0;i<a&&i<L;i++)y[i]*=i/a;for(let i=0;i<z&&i<L;i++)y[L-1-i]*=i/z;const b=ctx.createBuffer(1,L,sr);b.copyToChannel(y,0);return b}
+async function play(){if(!buf)return say('سجّل أو اختر ملفًا أولًا');await init();stop();src=ctx.createBufferSource();src.buffer=shaped();src.loop=true;src.playbackRate.value=P.speed/100;src.connect(g.in);src.start();$('#play').textContent='■ إيقاف'}
+function use(data){past.push(buf);buf=ctx.createBuffer(1,data.length,ctx.sampleRate);buf.copyToChannel(data,0);const c=$('#cv').getContext('2d');c.clearRect(0,0,560,70);c.fillStyle='#8b5cf6';for(let x=0;x<560;x+=3){let m=0;const a=Math.floor(x/560*data.length);for(let i=a;i<a+data.length/190;i+=8)m=Math.max(m,Math.abs(data[i]||0));c.fillRect(x,35-m*34,2,m*68+1)}play()}
+async function decode(blob){const b=await ctx.decodeAudioData(await blob.arrayBuffer());return b.getChannelData(0).slice(0,ctx.sampleRate*300)}
+const getMic=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+async function record(btn,over){if(rec?.state==='recording'){rec.stop();return}try{await init();if(over&&!buf)return say('سجّل المقطع الأول ثم أضف طبقة');stop();const st=await getMic(),parts=[],label=btn.textContent;rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=async()=>{st.getTracks().forEach(t=>t.stop());btn.textContent=label;try{const d=await decode(new Blob(parts,{type:rec.mimeType}));use(over?mix(buf.getChannelData(0),d,Math.round(P.sync/1000*ctx.sampleRate)):d);say('✅ جاهز: غيّر المؤثرات واسمع مباشرة')}catch{say('تعذر قراءة التسجيل')}};
+ rec.start();if(over)await play();btn.textContent='■ أوقف';say(over?'ضع السماعات وسجّل فوق المقطع…':'جارٍ التسجيل…')}catch{say('اسمح باستعمال الميكروفون')}}
+function draw(){$('#tabs').replaceChildren(...Object.keys(G).map(k=>{const b=document.createElement('button');b.textContent=k;b.className=k===tab?'on':'';b.onclick=()=>{tab=k;draw()};return b}));
+ $('#ctl').innerHTML=G[tab].map(([i,n])=>`<div class="k" data-k="${i}" role="slider" tabindex="0" aria-label="${n}"><div class="d"><i></i><output></output></div><span>${n}</span></div>`).join('');document.querySelectorAll('.k').forEach(paint)}
+const apply=o=>{const keep={start:P.start,end:P.end,fin:P.fin,fout:P.fout,sync:P.sync};Object.assign(P,D,keep,o);draw();update()};
+const meta=k=>Object.values(G).flat().find(x=>x[0]===k);
+function paint(el){const k=el.dataset.k,[,,a,b,d]=meta(k),v=P[k];el.style.setProperty('--p',(v-a)/(b-a));el.classList.toggle('lit',v!==d);el.setAttribute('aria-valuenow',v);el.querySelector('output').value=k==='scale'?['Chroma','Maj','Min'][v]:v}
+function turn(el,v){const k=el.dataset.k,[,,a,b]=meta(k);v=Math.round(Math.max(a,Math.min(b,v)));if(v===P[k])return;P[k]=v;paint(el);update();if(['start','end','fin','fout'].includes(k)&&src){clearTimeout(drag.t);drag.t=setTimeout(play,250)}}
+const drag={};
+$('#ctl').onpointerdown=e=>{const el=e.target.closest('.k');if(!el)return;el.setPointerCapture(e.pointerId);drag.el=el;drag.x=e.clientX;drag.y=e.clientY;drag.v=P[el.dataset.k]};
+$('#ctl').onpointermove=e=>{if(!drag.el)return;const [,,a,b]=meta(drag.el.dataset.k);turn(drag.el,drag.v+(drag.y-e.clientY+e.clientX-drag.x)/180*(b-a))};
+$('#ctl').onpointerup=$('#ctl').onpointercancel=()=>drag.el=null;
+$('#ctl').ondblclick=e=>{const el=e.target.closest('.k');if(el)turn(el,D[el.dataset.k])};
+$('#ctl').onkeydown=e=>{const el=e.target.closest('.k'),s={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(el&&s){e.preventDefault();turn(el,P[el.dataset.k]+s)}};
+$('#presets').append(...Object.keys(PRE).map(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>apply(PRE[k]);return b}));
+$('#studio').onclick=()=>{apply(mic);say('🎙️ تنقية الضجيج والهواء مفعّلة')};
+$('#auto').onclick=()=>{if(!buf)return say('سجّل أولًا');const d=buf.getChannelData(0),r=[];let a=0;d.forEach((v,i)=>{a+=v*v;if(i%2048==2047){r.push(Math.sqrt(a/2048));a=0}});r.sort((x,y)=>x-y);
+ apply({...mic,gate:Math.round(Math.max(-65,Math.min(-38,20*Math.log10((r[r.length/10|0]||0)+1e-6)+6))),bass:3,rev:8});say('✅ طُبّق التحسين')};
+$('#rec').onclick=()=>record($('#rec'));$('#layer').onclick=()=>record($('#layer'),true);
+$('#play').onclick=()=>src?stop():play();
+$('#file').onchange=async e=>{if(!e.target.files[0])return;try{await init();use(await decode(e.target.files[0]))}catch{say('تعذر قراءة الملف')}};
+$('#rev2').onclick=()=>buf&&use(buf.getChannelData(0).slice().reverse());
+$('#undo').onclick=()=>{if(!past[past.length-1])return;buf=null;const p=past.pop();use(p.getChannelData(0));past.pop()};
+$('#live').onclick=async()=>{if(mc){mc.s.disconnect();mc.t.getTracks().forEach(t=>t.stop());mc=null;$('#live').className='';return}try{await init();stop();const t=await getMic(),s=ctx.createMediaStreamSource(t);s.connect(g.in);mc={s,t};$('#live').className='on';say('🎧 استعمل سماعات سلكية لتفادي الصفير')}catch{say('اسمح باستعمال الميكروفون')}};
+$('#save').onclick=async()=>{if(!buf)return say('لا يوجد تسجيل');say('جارٍ التصدير…');try{const sr=buf.sampleRate,cut=shaped(),o=new OfflineAudioContext(2,Math.ceil(cut.length/(P.speed/100))+sr*2,sr);await o.audioWorklet.addModule(mod());const h=build(o),s=o.createBufferSource();s.buffer=cut;s.playbackRate.value=P.speed/100;s.connect(h.in);s.start();
+ const r=await o.startRendering(),n=r.length,v=new DataView(new ArrayBuffer(44+n*4)),w=(p,t)=>[...t].forEach((q,i)=>v.setUint8(p+i,q.charCodeAt(0))),L=r.getChannelData(0),R=r.getChannelData(1);
+ w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');[[16,16,4],[20,1,2],[22,2,2],[24,sr,4],[28,sr*4,4],[32,4,2],[34,16,2],[40,n*4,4]].forEach(([p,x,l])=>l===4?v.setUint32(p,x,true):v.setUint16(p,x,true));w(36,'data');
+ for(let i=0;i<n;i++)[L,R].forEach((c,k)=>v.setInt16(44+i*4+k*2,Math.max(-1,Math.min(1,c[i]))*32767,true));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([v],{type:'audio/wav'}));a.download='echostorm.wav';a.click();say('✅ تم الحفظ')}catch{say('تعذر التصدير')}};
+const enter=()=>{$('#auth').hidden=true;$('#app').hidden=$('#bar').hidden=false;$('#out').hidden=!SUPA_URL};
+$('#auth').onsubmit=async e=>{e.preventDefault();const path=e.submitter.value;try{const r=await fetch(SUPA_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('#mail').value,password:$('#pw').value})}),d=await r.json();
+ if(!r.ok)throw Error(d.msg||d.error_description);if(!d.access_token)return alert('أكّد بريدك ثم ادخل');try{localStorage.setItem('es',d.access_token)}catch{}enter()}catch(x){alert('تعذر الدخول: '+x.message)}};
+$('#out').onclick=()=>{try{localStorage.removeItem('es')}catch{}location.reload()};
+draw();let tok;try{tok=localStorage.getItem('es')}catch{}if(SUPA_URL&&!tok)$('#auth').hidden=false;else enter();
 </script></html>
