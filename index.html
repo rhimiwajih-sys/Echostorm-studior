@@ -1,0 +1,104 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echostorm Studio | Beatbox</title><meta name="description" content="Echostorm Studio : enregistrez et mixez votre beatbox gratuitement, directement sur votre téléphone.">
+<style>body{margin:0;background:#07040d;color:#f3eefc;font:16px/1.6 system-ui,sans-serif}main{max-width:600px;margin:auto;padding:18px}h1{color:#a855f7;margin:4px 0}a{color:#c9a6ff}
+button,select,input[type=file]{font:inherit;color:inherit;background:#140c22;border:1px solid #2c1a4a;border-radius:12px;padding:10px 14px;margin:4px 0}button.go{background:#7c3aed;border:0;font-weight:700;width:100%}button:disabled{opacity:.5}
+label{display:block;margin:10px 0 0}input[type=range],audio{width:100%}output{float:inline-end;color:#c9a6ff}</style>
+<main><h1>Echostorm Studio 🎤</h1><p>Enregistrez, mixez et partagez votre beatbox.</p><p>يعمل على هاتفك، وصوتك لا يُرسل إلى أي خادم.</p>
+<button class="go" id="rec">● Enregistrer · سجّل</button><label>أو اختر ملفًا<br><input id="file" type="file" accept="audio/*"></label><p id="msg" role="status"></p>
+<div id="edit" hidden><audio id="orig" controls></audio>
+<button class="go" id="layer">➕ Ajouter une couche · أضف طبقة</button><button id="undo">↩ Annuler · تراجع</button><label>Synchro · المزامنة ms<output id="o_sync">150</output><input type="range" id="sync" min="0" max="500" value="150"></label><p>ضع السماعات قبل إضافة طبقة: سيعمل مقطعك وأنت تسجل فوقه.</p>
+<button class="go" id="auto">⚡ تحسين تلقائي</button>
+<div id="presets"><button data-p="studio">Studio</button> <button data-p="club">Club</button> <button data-p="hall">Cathédrale</button> <button data-p="radio">Radio</button> <button data-p="robot">Robot</button> <button data-p="water">Sous l’eau</button> <button data-p="eightD">8D</button> <button data-p="raw">Reset</button></div>
+<div id="sliders"></div><label>Gamme Auto-Tune · السلم <select id="scale"><option value="0">Chromatique</option><option value="1">Majeur (Do)</option><option value="2">Mineur (La)</option></select></label>
+<button class="go" id="render">▶ طبّق واستمع</button><audio id="out" controls hidden></audio><p><a id="dl" hidden download="echostorm-beatbox.wav">⬇ Enregistrer WAV · احفظ</a></p></div></main>
+<script id="dsp">
+function detect(x,i,sr){const d=4,N=512,r=sr/d,b=new Float32Array(N*2);for(let n=0;n<N*2;n++){const j=i+n*d;b[n]=((x[j]||0)+(x[j+1]||0)+(x[j+2]||0)+(x[j+3]||0))/4}
+ const lo=Math.floor(r/800),hi=Math.ceil(r/70),c=[];let best=0;
+ for(let L=lo;L<=hi;L++){let s=0,a=0,e=0;for(let n=0;n<N;n++){s+=b[n]*b[n+L];a+=b[n]*b[n];e+=b[n+L]*b[n+L]}c[L]=s/Math.sqrt(a*e+1e-9);if(c[L]>best)best=c[L]}
+ if(best<.8)return 0;for(let L=lo+1;L<hi;L++)if(c[L]>.9*best&&c[L]>=c[L-1]&&c[L]>=c[L+1]){const k=c[L-1]-2*c[L]+c[L+1];return r/(L+(k?.5*(c[L-1]-c[L+1])/k:0))}return 0}
+function shift(x,sr,strength,semi,scale){if(!strength&&!semi)return x;const y=new Float32Array(x.length),base=Math.pow(2,semi/12),
+ ok=[[0,1,2,3,4,5,6,7,8,9,10,11],[0,2,4,5,7,9,11],[0,2,4,5,7,9,11]][scale],at=p=>{const a=Math.floor(p),q=p-a;return (x[a]||0)*(1-q)+(x[a+1]||0)*q};
+ let pos=0,old=0,fade=0,len=1,ratio=base,P=sr*.01;
+ for(let i=0;i<x.length;i++){if(i%512===0){const f=strength?detect(x,i,sr):0;ratio=base;P=f?sr/f:sr*.01;
+   if(f){const m=69+12*Math.log2(f/440);let t=Math.round(m),bd=99;for(let k=Math.floor(m)-2;k<=m+3;k++)if(ok.includes((k%12+12)%12)&&Math.abs(k-m)<bd){bd=Math.abs(k-m);t=k}ratio*=Math.pow(2,(t-m)*strength/12)}}
+  if(!fade){const d=pos-i;if(Math.abs(d)>P/2){old=pos;pos-=Math.sign(d)*P;len=fade=Math.ceil(Math.min(P,512))}}
+  let v=at(pos);if(fade){const a=1-fade/len;v=at(old)*(1-a)+v*a;old+=ratio;fade--}y[i]=v;pos+=ratio}
+ return y}
+function gate(x,sr,db){if(db<=-80)return x;const t=Math.pow(10,db/20),y=new Float32Array(x.length),rel=Math.exp(-1/(sr*.08));let env=0,g=0;
+ for(let i=0;i<x.length;i++){env=Math.max(Math.abs(x[i]),env*rel);g+=((env>t?1:.05)-g)*.01;y[i]=x[i]*g}return y}
+function pre(x,sr,o){let y=x.slice(Math.floor(x.length*o.start/100),Math.ceil(x.length*Math.max(o.end,o.start+1)/100));
+ if(o.oct){const l=shift(y,sr,0,-12,0),g=o.oct/100;y=y.map((v,i)=>v+l[i]*g)}
+ if(o.voc)y=vocode(y,sr,o.voc/100);
+ if(o.ring){const a=o.ring/100;y=y.map((v,i)=>v*(1-a)+v*Math.sin(2*Math.PI*60*i/sr)*a)}
+ if(o.crush){const q=Math.pow(2,15-Math.round(o.crush/100*12)),h=1+Math.round(o.crush/100*11);let held=0;y=y.map((v,i)=>{if(i%h===0)held=Math.round(v*q)/q;return held})}
+ if(o.rev2)y=y.reverse();
+ const fi=Math.floor(o.fin*sr),fo=Math.floor(o.fout*sr);for(let i=0;i<fi&&i<y.length;i++)y[i]*=i/fi;for(let i=0;i<fo&&i<y.length;i++)y[y.length-1-i]*=i/fo;return y}
+function mix(base,take,off){const n=Math.max(base.length,take.length-off),y=new Float32Array(n);let peak=1;
+ for(let i=0;i<n;i++){y[i]=base[i%base.length]+(take[i+off]||0);peak=Math.max(peak,Math.abs(y[i]))}for(let i=0;i<n;i++)y[i]/=peak;return y}
+function vocode(x,sr,amt){const out=new Float32Array(x.length),car=new Float32Array(x.length);for(let i=0;i<x.length;i++)car[i]=2*((i*110/sr)%1)-1;
+ for(let k=0;k<16;k++){const w=2*Math.PI*150*Math.pow(47,k/15)/sr,al=Math.sin(w)/10,a0=1+al,b=al/a0,a1=-2*Math.cos(w)/a0,a2=(1-al)/a0,rel=Math.exp(-1/(sr*.01));
+  let m1=0,m2=0,c1=0,c2=0,env=0;for(let i=0;i<x.length;i++){const m=b*(x[i]-(x[i-2]||0))-a1*m1-a2*m2,c=b*(car[i]-(car[i-2]||0))-a1*c1-a2*c2;m2=m1;m1=m;c2=c1;c1=c;env=Math.abs(m)+(env-Math.abs(m))*rel;out[i]+=c*env}}
+ let p=1e-6,q=1e-6;for(let i=0;i<x.length;i++){p=Math.max(p,Math.abs(x[i]));q=Math.max(q,Math.abs(out[i]))}return x.map((v,i)=>v*(1-amt)+out[i]*p/q*amt)}
+function wav(ch,sr){const n=ch[0].length,c=ch.length,v=new DataView(new ArrayBuffer(44+n*c*2)),s=(o,t)=>[...t].forEach((q,i)=>v.setUint8(o+i,q.charCodeAt(0)));
+ s(0,'RIFF');v.setUint32(4,36+n*c*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,c,true);v.setUint32(24,sr,true);v.setUint32(28,sr*c*2,true);v.setUint16(32,c*2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*c*2,true);
+ for(let i=0,o=44;i<n;i++)for(let k=0;k<c;k++,o+=2)v.setInt16(o,Math.max(-1,Math.min(1,ch[k][i]))*32767,true);return v.buffer}
+</script>
+<script>
+const $=s=>document.querySelector(s);
+const S=[['tune','Auto-Tune · أوتوتيون %',0,100,0],['semi','Tonalité · طبقة الصوت',-12,12,0],['speed','Vitesse · السرعة %',50,150,100],['gate','Antibruit · إزالة الضجيج dB',-80,-20,-80],['bass','Basses · الباس dB',-12,12,0],['mid','Médiums · الوسط dB',-12,12,0],['treb','Aigus · الحدة dB',-12,12,0],['comp','Compresseur · الضغط %',0,100,0],['dist','Distorsion · تشويه %',0,100,0],['echo','Écho · صدى %',0,100,0],['time','Délai écho · زمن الصدى ms',80,800,280],['rev','Réverbération · ارتداد %',0,100,0],['oct','Octave grave · أوكتاف منخفض %',0,100,0],['ring','Robot · صوت آلي %',0,100,0],['voc','Vocoder · فوكودر %',0,100,0],['crush','Bitcrusher · صوت رقمي %',0,100,0],['lp','Filtre passe-bas · إخفاء الحدة Hz',300,20000,20000],['hp','Filtre passe-haut · إخفاء الباس Hz',20,2000,30],
+['chorus','Chorus · كورس %',0,100,0],['flanger','Flanger · فلانجر %',0,100,0],['phaser','Phaser · فيزر %',0,100,0],['trem','Trémolo · رعشة %',0,100,0],['pan','Auto-pan 8D · دوران الصوت %',0,100,0],
+['rev2','Inverser · عكس (0/1)',0,1,0],['fin','Fondu entrée · دخول تدريجي s',0,5,0],['fout','Fondu sortie · خروج تدريجي s',0,5,0],['start','Début · بداية القص %',0,99,0],['end','Fin · نهاية القص %',1,100,100],['vol','Volume · الصوت %',20,100,100]];
+$('#sliders').innerHTML=S.map(([i,n,a,b,v])=>`<label>${n}<output id="o_${i}">${v}</output><input type="range" id="${i}" min="${a}" max="${b}" value="${v}"></label>`).join('');
+const val=i=>+$('#'+i).value,set=o=>S.forEach(([i,,,,v])=>{$('#'+i).value=o[i]??v;$('#o_'+i).value=$('#'+i).value});
+$('#sliders').oninput=e=>$('#o_'+e.target.id).value=e.target.value;
+const P={studio:{gate:-50,bass:3,treb:2,comp:45,rev:10},club:{bass:8,treb:3,comp:65,echo:15,rev:20},hall:{rev:70,echo:25,time:420},radio:{bass:-10,mid:8,treb:-6,comp:80,dist:25},robot:{ring:70,crush:25,comp:50},water:{lp:700,chorus:60,rev:35},eightD:{pan:90,rev:30},raw:{}};
+const past=[];let take,loop;
+function show(){$('#orig').src=url('orig',new Blob([wav([mono],sr)],{type:'audio/wav'}));$('#out').hidden=$('#dl').hidden=true}
+$('#sync').oninput=e=>$('#o_sync').value=e.target.value;
+$('#undo').onclick=()=>{if(past.length&&take?.state!=='recording'){mono=past.pop();show();say('تم التراجع')}};
+$('#layer').onclick=async()=>{if(take?.state==='recording'){take.stop();return}
+ try{await ctx.resume();const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),parts=[];
+  take=new MediaRecorder(st);take.ondataavailable=e=>parts.push(e.data);const stop=setTimeout(()=>take.state==='recording'&&take.stop(),295000);
+  take.onstop=async()=>{clearTimeout(stop);loop.stop();st.getTracks().forEach(t=>t.stop());$('#layer').textContent='➕ Ajouter une couche · أضف طبقة';
+   try{const b=await ctx.decodeAudioData(await new Blob(parts,{type:take.mimeType}).arrayBuffer());past.push(mono);mono=mix(mono,b.getChannelData(0),Math.round($('#sync').value/1000*sr));show();say('✅ أضيفت الطبقة')}catch{say('تعذر تسجيل الطبقة')}};
+  const buf=ctx.createBuffer(1,mono.length,sr);buf.copyToChannel(mono,0);loop=ctx.createBufferSource();loop.buffer=buf;loop.loop=true;loop.connect(ctx.destination);
+  take.start();loop.start();$('#layer').textContent='■ Arrêter · أوقف';say('سجّل فوق المقطع…')}catch{say('اسمح للمتصفح باستعمال الميكروفون')}};
+$('#presets').onclick=e=>{if(e.target.dataset.p)set(P[e.target.dataset.p])};
+let ctx,mono,sr,rec,urls={};
+const say=t=>$('#msg').textContent=t,url=(k,b)=>{URL.revokeObjectURL(urls[k]);return urls[k]=URL.createObjectURL(b)};
+async function load(blob){say('جارٍ التحميل…');try{ctx??=new AudioContext();const b=await ctx.decodeAudioData(await blob.arrayBuffer());
+ if(b.duration>300){say('المقطع أطول من 5 دقائق');return}sr=b.sampleRate;past.length=0;mono=new Float32Array(b.length);for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)mono[i]+=d[i]/b.numberOfChannels}
+ $('#orig').src=url('orig',blob);$('#edit').hidden=false;$('#out').hidden=$('#dl').hidden=true;say('')}catch{say('تعذر قراءة هذا الملف')}}
+$('#file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$('#rec').onclick=async()=>{if(rec?.state==='recording'){rec.stop();return}
+ try{ctx??=new AudioContext();const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),parts=[];
+  rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);const stop=setTimeout(()=>rec.state==='recording'&&rec.stop(),295000);
+  rec.onstop=()=>{clearTimeout(stop);st.getTracks().forEach(t=>t.stop());$('#rec').textContent='● Enregistrer · سجّل';load(new Blob(parts,{type:rec.mimeType}))};
+  rec.start();$('#rec').textContent='■ Arrêter · أوقف';say('جارٍ التسجيل…')}catch{say('اسمح للمتصفح باستعمال الميكروفون')}};
+async function render(){$('#render').disabled=$('#auto').disabled=true;say('جارٍ المعالجة، انتظر…');await new Promise(r=>setTimeout(r,50));
+ try{const o2=Object.fromEntries(S.map(([i])=>[i,val(i)])),data=pre(shift(gate(mono,sr,o2.gate),sr,o2.tune/100,o2.semi,val('scale')),sr,o2),speed=val('speed')/100;
+ const o=new OfflineAudioContext(2,Math.ceil(data.length/speed+sr*3),sr),buf=o.createBuffer(1,data.length,sr);buf.copyToChannel(data,0);
+ const src=o.createBufferSource();src.buffer=buf;src.playbackRate.value=speed;let node=src;
+ const chain=n=>{node.connect(n);node=n},filt=(type,f,g=0)=>{const n=o.createBiquadFilter();n.type=type;n.frequency.value=f;n.gain.value=g;chain(n)};
+ filt('highpass',val('hp'));filt('lowpass',val('lp'));filt('lowshelf',120,val('bass'));filt('peaking',1200,val('mid'));filt('highshelf',5000,val('treb'));
+ if(val('dist')){const n=o.createWaveShaper(),k=val('dist')/5;n.curve=Float32Array.from({length:1024},(_,i)=>Math.tanh(k*(i/511.5-1))/Math.tanh(k));chain(n)}
+ const cp=val('comp')/100;if(cp){const n=o.createDynamicsCompressor();n.threshold.value=-10-30*cp;n.ratio.value=1+9*cp;n.attack.value=.005;n.release.value=.12;chain(n)}
+ const lfo=(f,depth,param)=>{const l=o.createOscillator(),g=o.createGain();l.frequency.value=f;g.gain.value=depth;l.connect(g);g.connect(param);l.start()};
+ const mod=(base,depth,rate,mix,fbk)=>{const d=o.createDelay(.1),g=o.createGain(),sum=o.createGain();d.delayTime.value=base;lfo(rate,depth,d.delayTime);g.gain.value=mix;node.connect(sum);node.connect(d);d.connect(g);g.connect(sum);if(fbk){const f=o.createGain();f.gain.value=fbk;d.connect(f);f.connect(d)}node=sum};
+ if(val('chorus'))mod(.025,.005,1.5,val('chorus')/100);
+ if(val('flanger'))mod(.004,.002,.3,val('flanger')/100,.5);
+ if(val('phaser')){const sum=o.createGain(),g=o.createGain();let n=node;for(let i=0;i<4;i++){const a=o.createBiquadFilter();a.type='allpass';a.frequency.value=900;lfo(.5,600,a.frequency);n.connect(a);n=a}g.gain.value=val('phaser')/100;n.connect(g);node.connect(sum);g.connect(sum);node=sum}
+ if(val('trem')){const g=o.createGain(),a=val('trem')/200;g.gain.value=1-a;lfo(6,a,g.gain);chain(g)}
+ if(val('pan')){const n=o.createStereoPanner();lfo(.25,val('pan')/100,n.pan);chain(n)}
+ node.connect(o.destination);
+ if(val('echo')){const d=o.createDelay(1),fb=o.createGain(),g=o.createGain();d.delayTime.value=val('time')/1000;fb.gain.value=.35;g.gain.value=val('echo')/100;node.connect(d);d.connect(fb);fb.connect(d);d.connect(g);g.connect(o.destination)}
+ if(val('rev')){const c=o.createConvolver(),g=o.createGain(),n=Math.floor(sr*2.2),ir=o.createBuffer(2,n,sr);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}c.buffer=ir;g.gain.value=val('rev')/100;node.connect(c);c.connect(g);g.connect(o.destination)}
+ src.start();const r=await o.startRendering(),ch=[r.getChannelData(0),r.getChannelData(1)];let peak=1e-6;for(const d of ch)for(const s of d)if(Math.abs(s)>peak)peak=Math.abs(s);
+ const g=.89/peak*val('vol')/100;for(const d of ch)for(let i=0;i<d.length;i++)d[i]*=g;
+ const u=url('out',new Blob([wav(ch,sr)],{type:'audio/wav'}));$('#out').src=$('#dl').href=u;$('#out').hidden=$('#dl').hidden=false;say('✅ جاهز')}catch(e){console.error(e);say('تعذرت المعالجة، جرّب مقطعًا أقصر')}
+ $('#render').disabled=$('#auto').disabled=false}
+$('#render').onclick=render;
+$('#auto').onclick=()=>{let low=0,high=0,all=0,l=0,prev=0,peak=0;const a=1-Math.exp(-2*Math.PI*150/sr),rms=[];let acc=0;
+ mono.forEach((s,i)=>{l+=a*(s-l);low+=l*l;high+=(s-prev)**2;prev=s;all+=s*s;acc+=s*s;peak=Math.max(peak,Math.abs(s));if(i%2048===2047){rms.push(Math.sqrt(acc/2048));acc=0}});
+ rms.sort((x,y)=>x-y);const floor=20*Math.log10((rms[Math.floor(rms.length*.1)]||0)+1e-6),crest=peak/Math.sqrt(all/mono.length+1e-12);
+ set({gate:Math.round(Math.max(-70,Math.min(-38,floor+6))),bass:low/all<.25?6:low/all<.45?3:0,treb:high/all<.15?5:2,mid:-2,comp:crest>8?60:40,rev:8});render()};
+</script></html>
